@@ -1,0 +1,100 @@
+
+<style>
+  .section { margin-bottom: 20px; }
+  .sec-label { font-size: 11px; font-weight: 500; color: var(--color-text-tertiary); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px; }
+  .tree { background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 14px 16px; font-family: var(--font-mono); font-size: 12px; color: var(--color-text-primary); line-height: 1.8; }
+  .tree .dir { color: var(--color-text-info); font-weight: 500; }
+  .tree .comment { color: var(--color-text-tertiary); }
+  .pkg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .pkg { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 10px 12px; }
+  .pkg-name { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-info); margin-bottom: 3px; }
+  .pkg-desc { font-size: 12px; color: var(--color-text-secondary); }
+  .badge { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: middle; }
+  .b-core { background: var(--color-background-info); color: var(--color-text-info); }
+  .b-opt  { background: var(--color-background-warning); color: var(--color-text-warning); }
+</style>
+
+<div style="padding: 0.5rem 0">
+
+<div class="section">
+  <div class="sec-label">Project folder structure</div>
+  <div class="tree">
+<span class="dir">chat-app/</span>
+├── <span class="dir">app/</span>
+│   ├── <span class="dir">models/</span>
+│   │   ├── user.py          <span class="comment"># User document schema</span>
+│   │   ├── message.py       <span class="comment"># Message document schema</span>
+│   │   └── room.py          <span class="comment"># Room document schema</span>
+│   ├── <span class="dir">sockets/</span>
+│   │   └── events.py        <span class="comment"># All socket event handlers</span>
+│   ├── <span class="dir">routes/</span>
+│   │   ├── auth.py          <span class="comment"># /login /register (REST)</span>
+│   │   └── messages.py      <span class="comment"># /history /rooms (REST)</span>
+│   ├── <span class="dir">utils/</span>
+│   │   └── jwt_helper.py    <span class="comment"># Token encode/decode</span>
+│   └── __init__.py          <span class="comment"># App factory, register blueprints</span>
+├── <span class="dir">tests/</span>
+│   └── test_sockets.py
+├── config.py                <span class="comment"># Dev / prod config classes</span>
+├── run.py                   <span class="comment"># Entry point</span>
+└── requirements.txt
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">Python packages — requirements.txt</div>
+  <div class="pkg-grid">
+    <div class="pkg">
+      <div class="pkg-name">flask <span class="badge b-core">core</span></div>
+      <div class="pkg-desc">Web framework, routing, blueprints</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">flask-socketio <span class="badge b-core">core</span></div>
+      <div class="pkg-desc">WebSocket layer on top of Flask</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">pymongo <span class="badge b-core">core</span></div>
+      <div class="pkg-desc">Official MongoDB Python driver</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">pyjwt <span class="badge b-core">core</span></div>
+      <div class="pkg-desc">Create and validate JWT tokens</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">python-dotenv <span class="badge b-core">core</span></div>
+      <div class="pkg-desc">Load secrets from .env file</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">eventlet <span class="badge b-core">core</span></div>
+      <div class="pkg-desc">Async worker for Flask-SocketIO</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">flask-cors <span class="badge b-core">core</span></div>
+      <div class="pkg-desc">Allow requests from client origin</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">redis <span class="badge b-opt">phase 5+</span></div>
+      <div class="pkg-desc">Pub/Sub for multi-server scale</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">MongoDB collections</div>
+  <div class="pkg-grid">
+    <div class="pkg">
+      <div class="pkg-name">users</div>
+      <div class="pkg-desc">_id, username, email, password_hash, created_at, is_online</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">rooms</div>
+      <div class="pkg-desc">_id, name, members[ ], created_by, created_at</div>
+    </div>
+    <div class="pkg">
+      <div class="pkg-name">messages</div>
+      <div class="pkg-desc">_id, room_id, sender_id, text, timestamp, read_by[ ]</div>
+    </div>
+  </div>
+</div>
+
+</div>

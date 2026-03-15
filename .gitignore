@@ -1,0 +1,36 @@
+
+# === SECRETS — NEVER commit these ===
+.env
+.env.*
+*.env
+
+# === Python cache files ===
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# === Virtual environment ===
+venv/
+env/
+.venv/
+ENV/
+
+# === VS Code settings ===
+.vscode/
+*.code-workspace
+
+# === OS junk files ===
+.DS_Store        # Mac
+Thumbs.db        # Windows
+desktop.ini
+
+# === Test and coverage reports ===
+.pytest_cache/
+htmlcov/
+.coverage
+
+# === Logs ===
+*.log
+logs/

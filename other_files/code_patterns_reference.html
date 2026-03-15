@@ -1,0 +1,220 @@
+
+<style>
+  .tab-bar { display: flex; gap: 4px; margin-bottom: 0; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .tab { padding: 7px 14px; font-size: 12px; cursor: pointer; border-radius: 6px 6px 0 0; border: 0.5px solid transparent; color: var(--color-text-secondary); background: none; }
+  .tab.active { background: var(--color-background-primary); border-color: var(--color-border-tertiary); border-bottom-color: var(--color-background-primary); color: var(--color-text-primary); font-weight: 500; }
+  .pane { display: none; background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-top: none; border-radius: 0 0 var(--border-radius-lg) var(--border-radius-lg); padding: 0; }
+  .pane.active { display: block; }
+  pre { margin: 0; padding: 14px 16px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.7; color: var(--color-text-primary); overflow-x: auto; white-space: pre; }
+  .kw  { color: var(--color-text-info); }
+  .cm  { color: var(--color-text-tertiary); }
+  .st  { color: var(--color-text-success); }
+  .fn  { color: var(--color-text-warning); }
+</style>
+
+<div style="padding: 0.5rem 0">
+<div class="tab-bar">
+  <button class="tab active" onclick="show('init')">__init__.py</button>
+  <button class="tab" onclick="show('events')">events.py</button>
+  <button class="tab" onclick="show('model')">message.py</button>
+  <button class="tab" onclick="show('auth')">auth route</button>
+  <button class="tab" onclick="show('client')">client JS</button>
+</div>
+
+<div id="pane-init" class="pane active"><pre><span class="cm"># app/__init__.py  —  App factory</span>
+<span class="kw">from</span> flask <span class="kw">import</span> Flask
+<span class="kw">from</span> flask_socketio <span class="kw">import</span> SocketIO
+<span class="kw">from</span> pymongo <span class="kw">import</span> MongoClient
+<span class="kw">from</span> flask_cors <span class="kw">import</span> CORS
+<span class="kw">import</span> eventlet
+eventlet.monkey_patch()
+
+socketio = SocketIO()
+mongo    = MongoClient()
+
+<span class="kw">def</span> <span class="fn">create_app</span>(config=<span class="st">"config.DevConfig"</span>):
+    app = Flask(__name__)
+    app.config.from_object(config)
+
+    CORS(app)
+    socketio.init_app(app,
+        cors_allowed_origins=<span class="st">"*"</span>,
+        message_queue=app.config.get(<span class="st">"REDIS_URL"</span>)  <span class="cm"># None until Phase 5</span>
+    )
+
+    <span class="cm"># Database</span>
+    client = MongoClient(app.config[<span class="st">"MONGO_URI"</span>])
+    app.db = client[app.config[<span class="st">"DB_NAME"</span>]]
+
+    <span class="cm"># Register blueprints</span>
+    <span class="kw">from</span> .routes.auth     <span class="kw">import</span> auth_bp
+    <span class="kw">from</span> .routes.messages <span class="kw">import</span> messages_bp
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(messages_bp)
+
+    <span class="cm"># Register socket events</span>
+    <span class="kw">from</span> .sockets <span class="kw">import</span> events  <span class="cm"># noqa — side-effect import</span>
+
+    <span class="kw">return</span> app</pre></div>
+
+<div id="pane-events" class="pane"><pre><span class="cm"># app/sockets/events.py  —  All socket event handlers</span>
+<span class="kw">from</span> flask <span class="kw">import</span> request, current_app
+<span class="kw">from</span> flask_socketio <span class="kw">import</span> emit, join_room, leave_room
+<span class="kw">from</span> .. <span class="kw">import</span> socketio
+<span class="kw">from</span> ..utils.jwt_helper <span class="kw">import</span> decode_token
+<span class="kw">from</span> datetime <span class="kw">import</span> datetime, timezone
+
+@socketio.<span class="fn">on</span>(<span class="st">"connect"</span>)
+<span class="kw">def</span> <span class="fn">on_connect</span>():
+    token = request.args.get(<span class="st">"token"</span>)
+    user  = decode_token(token)
+    <span class="kw">if not</span> user:
+        <span class="kw">return False</span>  <span class="cm"># reject connection</span>
+    current_app.db.users.update_one(
+        {<span class="st">"_id"</span>: user[<span class="st">"id"</span>]},
+        {<span class="st">"$set"</span>: {<span class="st">"is_online"</span>: <span class="kw">True</span>}}
+    )
+
+@socketio.<span class="fn">on</span>(<span class="st">"join_room"</span>)
+<span class="kw">def</span> <span class="fn">on_join</span>(data):
+    room_id = data[<span class="st">"room_id"</span>]
+    join_room(room_id)
+    emit(<span class="st">"system"</span>, {<span class="st">"msg"</span>: <span class="st">"User joined"</span>}, to=room_id)
+
+@socketio.<span class="fn">on</span>(<span class="st">"send_message"</span>)
+<span class="kw">def</span> <span class="fn">on_message</span>(data):
+    <span class="cm"># 1. Validate payload</span>
+    room_id = data.get(<span class="st">"room_id"</span>)
+    text    = data.get(<span class="st">"text"</span>, <span class="st">""</span>).strip()
+    <span class="kw">if not</span> room_id <span class="kw">or not</span> text:
+        <span class="kw">return</span>
+
+    <span class="cm"># 2. Persist to MongoDB</span>
+    msg = {
+        <span class="st">"room_id"</span>:   room_id,
+        <span class="st">"sender_id"</span>: data[<span class="st">"sender_id"</span>],
+        <span class="st">"text"</span>:      text,
+        <span class="st">"timestamp"</span>: datetime.now(timezone.utc),
+        <span class="st">"read_by"</span>:   []
+    }
+    current_app.db.messages.insert_one(msg)
+    msg[<span class="st">"_id"</span>] = <span class="fn">str</span>(msg[<span class="st">"_id"</span>])
+
+    <span class="cm"># 3. Broadcast to room</span>
+    emit(<span class="st">"new_message"</span>, msg, to=room_id)
+
+@socketio.<span class="fn">on</span>(<span class="st">"disconnect"</span>)
+<span class="kw">def</span> <span class="fn">on_disconnect</span>():
+    <span class="cm"># mark user offline — look up by socket sid</span>
+    <span class="kw">pass</span></pre></div>
+
+<div id="pane-model" class="pane"><pre><span class="cm"># app/models/message.py</span>
+<span class="kw">from</span> bson <span class="kw">import</span> ObjectId
+<span class="kw">from</span> datetime <span class="kw">import</span> datetime, timezone
+
+<span class="kw">class</span> <span class="fn">MessageModel</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, db):
+        self.col = db[<span class="st">"messages"</span>]
+        <span class="cm"># Compound index: fast room history queries</span>
+        self.col.create_index([
+            (<span class="st">"room_id"</span>, <span class="kw">1</span>),
+            (<span class="st">"timestamp"</span>, -<span class="kw">1</span>)
+        ])
+
+    <span class="kw">def</span> <span class="fn">save</span>(self, room_id, sender_id, text):
+        doc = {
+            <span class="st">"room_id"</span>:   room_id,
+            <span class="st">"sender_id"</span>: sender_id,
+            <span class="st">"text"</span>:      text,
+            <span class="st">"timestamp"</span>: datetime.now(timezone.utc),
+            <span class="st">"read_by"</span>:   []
+        }
+        result = self.col.insert_one(doc)
+        doc[<span class="st">"_id"</span>] = <span class="fn">str</span>(result.inserted_id)
+        <span class="kw">return</span> doc
+
+    <span class="kw">def</span> <span class="fn">get_history</span>(self, room_id, limit=<span class="kw">50</span>):
+        cursor = self.col.find(
+            {<span class="st">"room_id"</span>: room_id},
+            sort=[(<span class="st">"timestamp"</span>, -<span class="kw">1</span>)],
+            limit=limit
+        )
+        msgs = <span class="fn">list</span>(cursor)
+        <span class="kw">for</span> m <span class="kw">in</span> msgs:
+            m[<span class="st">"_id"</span>] = <span class="fn">str</span>(m[<span class="st">"_id"</span>])
+        <span class="kw">return</span> msgs[::-<span class="kw">1</span>]  <span class="cm"># oldest first</span></pre></div>
+
+<div id="pane-auth" class="pane"><pre><span class="cm"># app/routes/auth.py  —  REST login/register</span>
+<span class="kw">from</span> flask <span class="kw">import</span> Blueprint, request, jsonify, current_app
+<span class="kw">from</span> ..utils.jwt_helper <span class="kw">import</span> create_token
+<span class="kw">import</span> bcrypt
+
+auth_bp = Blueprint(<span class="st">"auth"</span>, __name__, url_prefix=<span class="st">"/api/auth"</span>)
+
+@auth_bp.<span class="fn">route</span>(<span class="st">"/register"</span>, methods=[<span class="st">"POST"</span>])
+<span class="kw">def</span> <span class="fn">register</span>():
+    data = request.get_json()
+    pw   = bcrypt.hashpw(data[<span class="st">"password"</span>].encode(), bcrypt.gensalt())
+    user = {
+        <span class="st">"username"</span>: data[<span class="st">"username"</span>],
+        <span class="st">"email"</span>:    data[<span class="st">"email"</span>],
+        <span class="st">"password_hash"</span>: pw,
+        <span class="st">"is_online"</span>: <span class="kw">False</span>
+    }
+    result = current_app.db.users.insert_one(user)
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="st">"id"</span>: <span class="fn">str</span>(result.inserted_id)}), <span class="kw">201</span>
+
+@auth_bp.<span class="fn">route</span>(<span class="st">"/login"</span>, methods=[<span class="st">"POST"</span>])
+<span class="kw">def</span> <span class="fn">login</span>():
+    data = request.get_json()
+    user = current_app.db.users.find_one({<span class="st">"email"</span>: data[<span class="st">"email"</span>]})
+    <span class="kw">if not</span> user <span class="kw">or not</span> bcrypt.checkpw(
+            data[<span class="st">"password"</span>].encode(), user[<span class="st">"password_hash"</span>]):
+        <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="st">"error"</span>: <span class="st">"Invalid credentials"</span>}), <span class="kw">401</span>
+    token = <span class="fn">create_token</span>({<span class="st">"id"</span>: <span class="fn">str</span>(user[<span class="st">"_id"</span>]),
+                           <span class="st">"username"</span>: user[<span class="st">"username"</span>]})
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="st">"token"</span>: token})</pre></div>
+
+<div id="pane-client" class="pane"><pre><span class="cm">// Client-side JS  —  works in browser or React Native</span>
+<span class="kw">import</span> { io } <span class="kw">from</span> <span class="st">"socket.io-client"</span>;
+
+<span class="cm">// 1. Get token from login REST call first</span>
+<span class="kw">const</span> token = localStorage.<span class="fn">getItem</span>(<span class="st">"token"</span>);
+
+<span class="cm">// 2. Connect — token goes in handshake query</span>
+<span class="kw">const</span> socket = <span class="fn">io</span>(<span class="st">"http://localhost:5000"</span>, {
+    auth: { token }
+});
+
+<span class="cm">// 3. Join a room</span>
+socket.<span class="fn">emit</span>(<span class="st">"join_room"</span>, { room_id: <span class="st">"room-abc"</span> });
+
+<span class="cm">// 4. Send a message</span>
+socket.<span class="fn">emit</span>(<span class="st">"send_message"</span>, {
+    room_id:   <span class="st">"room-abc"</span>,
+    sender_id: <span class="st">"user-123"</span>,
+    text:      <span class="st">"Hello room!"</span>
+});
+
+<span class="cm">// 5. Listen for incoming messages</span>
+socket.<span class="fn">on</span>(<span class="st">"new_message"</span>, (msg) => {
+    <span class="fn">renderMessage</span>(msg);  <span class="cm">// your UI function</span>
+});
+
+<span class="cm">// 6. Typing indicator</span>
+inputBox.addEventListener(<span class="st">"input"</span>, () =>
+    socket.<span class="fn">emit</span>(<span class="st">"typing"</span>, { room_id: <span class="st">"room-abc"</span> })
+);
+socket.<span class="fn">on</span>(<span class="st">"user_typing"</span>, ({ username }) =>
+    <span class="fn">showTyping</span>(<span class="st">`${username} is typing...`</span>)
+);</pre></div>
+</div>
+
+<script>
+function show(id) {
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('pane-' + id).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>

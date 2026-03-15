@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chat App</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body>
+
+  <!-- LOGIN SCREEN -->
+  <div id="login-screen">
+    <div class="auth-box">
+      <h2>Welcome to Chat</h2>
+      <input id="email" type="email" placeholder="Email" />
+      <nput id="password" type="password" placeholder="Password" autocomplete="current-password" />
+      <button onclick="login()">Login</button>
+      <button onclick="register()" class="secondary">Register</button>
+      <p id="auth-error" class="error"></p>
+    </div>
+  </div>
+
+  <!-- CHAT SCREEN -->
+  <div id="chat-screen" class="hidden">
+
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <span id="username-display"></span>
+        <button onclick="logout()" class="logout-btn">Logout</button>
+      </div>
+      <div class="room-list">
+        <p class="room-label">Rooms</p>
+        <div class="room-item active" onclick="joinRoom('general')"># general</div>
+        <div class="room-item" onclick="joinRoom('random')"># random</div>
+        <div class="room-item" onclick="joinRoom('tech')"># tech</div>
+      </div>
+    </div>
+
+    <div class="chat-area">
+      <div class="chat-header">
+        <span id="room-name"># general</span>
+      </div>
+      <div id="messages"></div>
+      <div id="typing-indicator" class="typing"></div>
+      <div class="input-area">
+        <input id="msg-input"
+               type="text"
+               placeholder="Type a message..."
+               onkeydown="if(event.key==='Enter') sendMessage()"
+               oninput="onTyping()" />
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
