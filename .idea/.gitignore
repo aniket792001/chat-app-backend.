@@ -1,3 +1,9 @@
 # Default ignored files
 /shelf/
 /workspace.xml
+/misc.xml
+/modules.xml
+/.idea/ 
+# User-specific files
+*.iml   
+    
